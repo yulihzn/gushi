@@ -29,17 +29,21 @@ function load<T>(url: string): Promise<T> {
   return hit as Promise<T>;
 }
 
+function corpusUrl(path: string): string {
+  return `${import.meta.env.BASE_URL}corpus/${path}`;
+}
+
 export async function loadManifest(): Promise<CollectionInfo[]> {
-  const data = await load<{ collections: CollectionInfo[] }>("/corpus/manifest.json");
+  const data = await load<{ collections: CollectionInfo[] }>(corpusUrl("manifest.json"));
   return data.collections ?? [];
 }
 
 export async function loadCatalog(id: string): Promise<{ shardSize: number; items: CatalogRow[] }> {
-  return load(`/corpus/${id}/catalog.json`);
+  return load(corpusUrl(`${id}/catalog.json`));
 }
 
 export async function loadShardPoem(collection: string, shard: number, poemId: string): Promise<CorpusPoem | null> {
-  const poems = await load<CorpusPoem[]>(`/corpus/${collection}/${shard}.json`);
+  const poems = await load<CorpusPoem[]>(corpusUrl(`${collection}/${shard}.json`));
   return poems.find((poem) => poem.id === poemId) ?? null;
 }
 

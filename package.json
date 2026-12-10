@@ -8,6 +8,7 @@
     "corpus": "node scripts/build-corpus.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "pages": "tsc --noEmit && vite build --base /gushi/",
     "preview": "vite preview"
   },
   "dependencies": {
