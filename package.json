@@ -1,0 +1,26 @@
+{
+  "name": "shiyayuan",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/build-poems.mjs",
+    "corpus": "node scripts/build-corpus.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pinyin-pro": "^3.29.5",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.2",
+    "opencc-js": "^1.0.5",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
