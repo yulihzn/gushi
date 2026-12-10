@@ -9,6 +9,14 @@ export function poemById(id: string): Poem | undefined {
   return byId.get(id);
 }
 
+export function dailyPoem(day: string): Poem {
+  const tight = POEMS.filter((poem) => poem.textbook && poem.lines.length >= 2 && poem.lines.length <= 4 && poem.lines.every((line) => hanCount(line) <= 12));
+  const bag = tight.length >= 12 ? tight : POEMS.filter((poem) => poem.lines.length >= 2 && poem.lines.length <= 4);
+  let hash = 2166136261;
+  for (let i = 0; i < day.length; i += 1) hash = Math.imul(hash ^ day.charCodeAt(i), 16777619);
+  return bag[(hash >>> 0) % bag.length] ?? POEMS[0];
+}
+
 export function hanCount(text: string): number {
   return text.match(/\p{Script=Han}/gu)?.length ?? 0;
 }

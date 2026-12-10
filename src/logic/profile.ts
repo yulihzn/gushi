@@ -1,5 +1,6 @@
 import { ACHIEVEMENTS, freshAchievements, grantEarned, type Achievement } from "./achievements";
-import type { AnswerResult, AvatarId, GameId, Poem, Profile, SaveFile } from "../types";
+import { dailyPoem } from "./poems";
+import type { AnswerResult, AvatarId, DayTask, GameId, PaperGrade, PaperRecord, Poem, Profile, SaveFile, TaskMode } from "../types";
 
 const KEY = "shiyayuan.v1";
 
@@ -69,13 +70,17 @@ export function createProfile(name: string, avatar: AvatarId): Profile {
     feihuaChars: [],
     blankCorrect: 0,
     quizCorrect: 0,
+    matchCorrect: 0,
+    orderCorrect: 0,
+    dayTasks: emptyDayTasks(),
     perfectFeihua: false,
     authorCorrect: {},
     collectionCorrect: {},
     learned: {},
     achievements: [],
-    intros: { feihua: false, blank: false, quiz: false, recite: false },
+    intros: { feihua: false, blank: false, quiz: false, recite: false, match: false, order: false },
     recited: [],
+    papers: [],
     pyEdits: {},
   };
 }
@@ -84,6 +89,69 @@ const AVATARS: AvatarId[] = ["ya", "he", "yu", "tu", "deng", "tao"];
 
 function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+const TASK_MODES: TaskMode[] = ["blank", "quiz", "match", "order"];
+
+export function emptyDayTasks(): Record<TaskMode, DayTask> {
+  return {
+    blank: { done: 0, right: 0 },
+    quiz: { done: 0, right: 0 },
+    match: { done: 0, right: 0 },
+    order: { done: 0, right: 0 },
+  };
+}
+
+const PAPER_GRADES: [number, PaperGrade][] = [
+  [95, "A+"],
+  [90, "A"],
+  [85, "A-"],
+  [80, "B+"],
+  [75, "B"],
+  [70, "B-"],
+  [65, "C+"],
+  [60, "C"],
+  [55, "C-"],
+  [50, "D+"],
+  [45, "D"],
+  [0, "D-"],
+];
+
+export function paperGrade(right: number, total: number): PaperGrade {
+  const ratio = total > 0 ? (right / total) * 100 : 0;
+  for (const [min, grade] of PAPER_GRADES) {
+    if (ratio >= min) return grade;
+  }
+  return "D-";
+}
+
+function readPapers(raw: unknown): PaperRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const allowed = new Set(PAPER_GRADES.map(([, grade]) => grade));
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const grade = (item as { grade?: unknown }).grade;
+    if (typeof grade !== "string" || !allowed.has(grade as PaperGrade)) return [];
+    return [{
+      at: num((item as { at?: unknown }).at),
+      seconds: num((item as { seconds?: unknown }).seconds),
+      right: num((item as { right?: unknown }).right),
+      wrong: num((item as { wrong?: unknown }).wrong),
+      total: num((item as { total?: unknown }).total),
+      grade: grade as PaperGrade,
+    }];
+  }).slice(0, 40);
+}
+
+function readDayTasks(raw: Partial<Record<TaskMode, Partial<DayTask>>> | undefined): Record<TaskMode, DayTask> {
+  const tasks = emptyDayTasks();
+  if (!raw) return tasks;
+  for (const mode of TASK_MODES) {
+    const item = raw[mode];
+    if (!item) continue;
+    tasks[mode] = { done: num(item.done), right: num(item.right) };
+  }
+  return tasks;
 }
 
 export function normalizeProfile(raw: Partial<Profile> | null | undefined): Profile | null {
@@ -97,6 +165,7 @@ export function normalizeProfile(raw: Partial<Profile> | null | undefined): Prof
           title: item.title.slice(0, 40),
           author: typeof item.author === "string" && item.author ? item.author : "无名氏",
           at: typeof item.at === "number" ? item.at : 0,
+          ...(typeof item.collection === "string" && item.collection ? { collection: item.collection } : {}),
         }];
       })
     : [];
@@ -120,6 +189,9 @@ export function normalizeProfile(raw: Partial<Profile> | null | undefined): Prof
     feihuaChars: Array.isArray(raw.feihuaChars) ? raw.feihuaChars.filter((item) => typeof item === "string") : [],
     blankCorrect: num(raw.blankCorrect),
     quizCorrect: num(raw.quizCorrect),
+    matchCorrect: num(raw.matchCorrect),
+    orderCorrect: num(raw.orderCorrect),
+    dayTasks: readDayTasks(raw.dayTasks),
     perfectFeihua: Boolean(raw.perfectFeihua),
     authorCorrect: raw.authorCorrect && typeof raw.authorCorrect === "object" ? raw.authorCorrect : {},
     collectionCorrect: raw.collectionCorrect && typeof raw.collectionCorrect === "object" ? raw.collectionCorrect : {},
@@ -130,8 +202,11 @@ export function normalizeProfile(raw: Partial<Profile> | null | undefined): Prof
       blank: Boolean(raw.intros?.blank),
       quiz: Boolean(raw.intros?.quiz),
       recite: Boolean(raw.intros?.recite),
+      match: Boolean(raw.intros?.match),
+      order: Boolean(raw.intros?.order),
     },
     recited,
+    papers: readPapers(raw.papers),
     pyEdits: cleanEdits(raw.pyEdits),
   };
   profile.achievements = grantEarned(profile);
@@ -168,7 +243,7 @@ export function writeSave(save: SaveFile): void {
 export function refreshDay(profile: Profile): Profile {
   const today = todayKey();
   let next = profile;
-  if (next.dailyDate !== today) next = { ...next, dailyDate: today, dailyCount: 0 };
+  if (next.dailyDate !== today) next = { ...next, dailyDate: today, dailyCount: 0, dayTasks: emptyDayTasks() };
   if (next.lastPlayDate && next.lastPlayDate !== today && next.lastPlayDate !== shiftDay(today, -1)) {
     next = { ...next, dayStreak: 0 };
   }
@@ -185,7 +260,14 @@ function clone(profile: Profile): Profile {
     achievements: [...profile.achievements],
     intros: { ...profile.intros },
     recited: profile.recited.map((item) => ({ ...item })),
+    papers: profile.papers.map((item) => ({ ...item })),
     pyEdits: { ...profile.pyEdits },
+    dayTasks: {
+      blank: { ...profile.dayTasks.blank },
+      quiz: { ...profile.dayTasks.quiz },
+      match: { ...profile.dayTasks.match },
+      order: { ...profile.dayTasks.order },
+    },
   };
 }
 
@@ -207,6 +289,7 @@ function rollDay(next: Profile, today: string): void {
   if (next.dailyDate !== today) {
     next.dailyDate = today;
     next.dailyCount = 0;
+    next.dayTasks = emptyDayTasks();
   }
 }
 
@@ -226,6 +309,8 @@ export function applyAnswer(profile: Profile, input: { correct: boolean; poem: P
     if (input.mode === "feihua") next.feihuaCorrect += 1;
     if (input.mode === "blank") next.blankCorrect += 1;
     if (input.mode === "quiz") next.quizCorrect += 1;
+    if (input.mode === "match") next.matchCorrect += 1;
+    if (input.mode === "order") next.orderCorrect += 1;
     next.authorCorrect[input.poem.author] = (next.authorCorrect[input.poem.author] ?? 0) + 1;
     next.collectionCorrect[input.poem.collection] = (next.collectionCorrect[input.poem.collection] ?? 0) + 1;
     next.learned[input.poem.id] = { correct: learned.correct + 1, wrong: learned.wrong };
@@ -234,8 +319,32 @@ export function applyAnswer(profile: Profile, input: { correct: boolean; poem: P
     next.streak = 0;
     next.learned[input.poem.id] = { correct: learned.correct, wrong: learned.wrong + 1 };
   }
+  if (input.mode === "blank" || input.mode === "quiz" || input.mode === "match" || input.mode === "order") {
+    const slot = next.dayTasks[input.mode];
+    next.dayTasks[input.mode] = { done: slot.done + 1, right: slot.right + (input.correct ? 1 : 0) };
+  }
   const levelUpName = levelState(next.xp).name;
   return finish(profile, next, lostStreak, levelUpName === beforeLevel ? null : levelUpName);
+}
+
+export const TASK_GOAL = 10;
+
+export function dailyTaskScore(profile: Profile, day = todayKey()): {
+  score: number;
+  recited: boolean;
+  finished: boolean;
+  modes: { id: TaskMode; done: number; right: number }[];
+} {
+  const tasks = profile.dailyDate === day ? profile.dayTasks : emptyDayTasks();
+  const poemId = dailyPoem(day).id;
+  const recited = profile.recited.some((item) => item.id === poemId && item.at > 0 && todayKey(new Date(item.at)) === day);
+  const modes = TASK_MODES.map((id) => ({ id, done: tasks[id].done, right: tasks[id].right }));
+  return {
+    score: (recited ? 20 : 0) + modes.reduce((sum, item) => sum + Math.min(item.right, TASK_GOAL) * 10, 0),
+    recited,
+    finished: recited && modes.every((item) => item.done >= TASK_GOAL),
+    modes,
+  };
 }
 
 export function noteFeihuaChar(profile: Profile, char: string): AnswerResult {
@@ -252,24 +361,52 @@ export function finishFeihuaRound(profile: Profile, input: { chain: number; peac
   return finish(profile, next, 0, null);
 }
 
-export function markRecited(profile: Profile, poem: { id: string; title: string; author: string }): AnswerResult {
+export function recordPaper(profile: Profile, input: { seconds: number; right: number; total: number }): AnswerResult {
+  const total = Math.max(0, Math.round(input.total));
+  const right = Math.max(0, Math.min(total, Math.round(input.right)));
+  const next = clone(profile);
+  next.papers = [{
+    at: Date.now(),
+    seconds: Math.max(0, Math.round(input.seconds)),
+    right,
+    wrong: total - right,
+    total,
+    grade: paperGrade(right, total),
+  }, ...next.papers].slice(0, 40);
+  return finish(profile, next, 0, null);
+}
+
+export function markRecited(profile: Profile, poem: { id: string; title: string; author: string; collection?: string }): AnswerResult {
   const today = todayKey();
-  const already = profile.recited.some((item) => item.id === poem.id);
-  if (already && profile.lastPlayDate === today) return just(profile);
+  const existing = profile.recited.find((item) => item.id === poem.id);
+  if (existing && todayKey(new Date(existing.at)) === today) return just(profile);
   const beforeLevel = levelState(profile.xp).name;
   const next = clone(profile);
   rollDay(next, today);
-  if (!already) {
+  const copy = next.recited.find((item) => item.id === poem.id);
+  if (copy) {
+    copy.at = Date.now();
+    if (poem.collection) copy.collection = poem.collection;
+  } else {
     next.recited.push({
       id: poem.id,
       title: poem.title.slice(0, 40),
       author: poem.author || "无名氏",
       at: Date.now(),
+      ...(poem.collection ? { collection: poem.collection } : {}),
     });
     next.xp += 15;
   }
   const levelUpName = levelState(next.xp).name;
   return finish(profile, next, 0, levelUpName === beforeLevel ? null : levelUpName);
+}
+
+export function unmarkRecited(profile: Profile, id: string): AnswerResult {
+  if (!profile.recited.some((item) => item.id === id)) return just(profile);
+  const next = clone(profile);
+  next.recited = next.recited.filter((item) => item.id !== id);
+  next.xp = Math.max(0, next.xp - 15);
+  return just(next);
 }
 
 export function setPyEdit(profile: Profile, key: string, py: string): AnswerResult {

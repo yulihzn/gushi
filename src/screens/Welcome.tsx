@@ -17,9 +17,9 @@ export function Welcome({
     <section className="welcome">
       <Mascot mood="happy" />
       <div className="welcome-card">
-        <p className="kicker">小朋友的诗园</p>
+        <p className="kicker">小学生的古诗本</p>
         <h1>诗芽园</h1>
-        <p className="lead">和芽芽一起读古诗。飞花令、填空、选择题，答对了就盖一枚小红章。</p>
+        <p className="lead">飞花令用来查带某个字的诗。填空、选择、连线和排序用来做题。每天首页有一首诗，可以直接去背。</p>
         <label className="field">
           写下你的名字
           <input

@@ -1,110 +1,43 @@
-import { useState } from "react";
-import { cheer, comfort } from "../logic/encourage";
-import { poemById } from "../logic/poems";
-import { applyAnswer, finishFeihuaRound, markIntro, noteFeihuaChar } from "../logic/profile";
-import { feihuaMenu, makeFeihua, type FeihuaQ } from "../logic/questions";
-import { playTone } from "../logic/sound";
+import { useMemo, useState } from "react";
+import { markIntro, noteFeihuaChar } from "../logic/profile";
+import { feihuaMenu, poemsWithChar } from "../logic/questions";
 import type { AnswerResult, Profile } from "../types";
-import { Highlight, Mascot } from "../ui/art";
+import { Highlight } from "../ui/art";
 import { PoemSlip } from "../ui/bits";
+import { authorLine } from "../logic/poems";
 
 type Patch = (updater: (profile: Profile) => AnswerResult) => AnswerResult | null;
 
+const PAGE = 8;
+
+function firstHan(text: string): string {
+  return text.match(/\p{Script=Han}/gu)?.at(-1) ?? "";
+}
+
 export function Feihua({ profile, patch, onHome }: { profile: Profile; patch: Patch; onHome: () => void }) {
-  const [phase, setPhase] = useState<"pick" | "play" | "summary">("pick");
+  const menu = useMemo(() => feihuaMenu(), []);
   const [char, setChar] = useState("");
-  const [used, setUsed] = useState<Set<string>>(new Set());
-  const [chain, setChain] = useState(0);
-  const [peaches, setPeaches] = useState(3);
-  const [question, setQuestion] = useState<FeihuaQ | null>(null);
-  const [misses, setMisses] = useState(0);
-  const [disabled, setDisabled] = useState<string[]>([]);
-  const [hint, setHint] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [goal, setGoal] = useState(6);
-  const menu = feihuaMenu();
+  const [draft, setDraft] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const hits = useMemo(() => (char ? poemsWithChar(char) : []), [char]);
 
-  function deal(nextChar: string, already: Set<string>) {
-    const next = makeFeihua({ char: nextChar, used: already, pace: profile.pace });
-    if (!next) return false;
-    const keys = new Set(already);
-    keys.add(next.sample.key);
-    next.cards.forEach((card) => keys.add(card.key));
-    setUsed(keys);
-    setQuestion(next);
-    setMisses(0);
-    setDisabled([]);
-    setHint("");
-    setPicked(null);
-    return true;
-  }
-
-  function start(nextChar: string) {
-    patch((current) => noteFeihuaChar(current, nextChar));
-    setChar(nextChar);
-    setChain(0);
-    setPeaches(3);
-    setGoal(6);
-    setNote("");
-    setPhase("play");
-    if (!deal(nextChar, new Set())) setPhase("summary");
-  }
-
-  function settle(finalChain: number, finalPeaches: number) {
-    patch((current) => finishFeihuaRound(current, { chain: finalChain, peaches: finalPeaches }));
-  }
-
-  function choose(card: FeihuaQ["cards"][number]) {
-    if (!question || picked || disabled.includes(card.key)) return;
-    if (card.hit) {
-      setChain(chain + 1);
-      setPicked(card.key);
-      const poem = poemById(card.poemId);
-      if (poem) {
-        const result = patch((current) => applyAnswer(current, { correct: true, poem, mode: "feihua" }));
-        if (result) setNote(cheer(result.profile.name, result.profile.stars, result.profile.streak, result.levelUp));
-        playTone("ok");
-      }
-      return;
-    }
-    if (profile.pace === "sprout" && misses === 0) {
-      setMisses(1);
-      setDisabled((items) => [...items, card.key]);
-      setHint(`这句里没有「${question.char}」，再找找看。`);
-      return;
-    }
-    const left = peaches - 1;
-    setPeaches(left);
-    setPicked(card.key);
-    const correct = question.cards.find((item) => item.hit);
-    const poem = correct ? poemById(correct.poemId) : undefined;
-    if (poem) {
-      const result = patch((current) => applyAnswer(current, { correct: false, poem, mode: "feihua" }));
-      if (result) setNote(comfort(result.profile.name, result.profile.stars, result.lostStreak));
-      playTone("no");
-    }
-  }
-
-  function continuePlay() {
-    if (peaches <= 0 || chain >= goal) {
-      settle(chain, peaches);
-      setPhase("summary");
-      return;
-    }
-    if (!deal(char, used)) {
-      settle(chain, peaches);
-      setPhase("summary");
-    }
+  function choose(next: string) {
+    if (!next) return;
+    setChar(next);
+    setDraft(next);
+    setShown(PAGE);
+    setOpenId(null);
+    patch((current) => noteFeihuaChar(current, next));
   }
 
   if (!profile.intros.feihua) {
     return (
       <section className="paper narrow">
         <p className="kicker">飞花令</p>
-        <h1>和芽芽对一句</h1>
-        <p>先选一个字，比如「花」。芽芽念一句带这个字的诗，你从四张卡片里，再找出带这个字的句子。</p>
-        <p>萌芽难度里，第一次点错还可以再找。三颗桃子用完，这一局就先休息。</p>
+        <h1>找含这个字的诗</h1>
+        <p>点一个字，比如「花」。下面会列出带这个字的诗，这个字会标成朱色。点开一首，可以看整首诗。</p>
+        <p>这里只是查找，不答题。想做题，去诗词填空和选择题。</p>
         <button type="button" className="btn btn-primary" onClick={() => patch((current) => markIntro(current, "feihua"))}>
           我知道啦
         </button>
@@ -112,121 +45,85 @@ export function Feihua({ profile, patch, onHome }: { profile: Profile; patch: Pa
     );
   }
 
-  if (phase === "pick") {
-    return (
-      <section>
-        <div className="row spread">
-          <h1>飞花令</h1>
-          <button type="button" className="btn btn-ghost" onClick={onHome}>
-            回诗园
-          </button>
-        </div>
-        <p className="lead">选一个字。芽芽会先念一句，轮到你来接。</p>
-        <div className="menu-grid">
-          {menu.map((item) => (
-            <button key={item.char} type="button" className="char-key" onClick={() => start(item.char)}>
-              <strong>{item.char}</strong>
-              <span>{item.count} 句</span>
-            </button>
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  if (phase === "summary" || !question) {
-    const mood = chain >= 6 ? "cheer" : peaches === 0 ? "oops" : "happy";
-    const canContinue = Boolean(char) && peaches > 0 && chain < 8 && makeFeihua({ char, used, pace: profile.pace }) !== null;
-    return (
-      <section className="paper narrow summary">
-        <Mascot mood={mood} />
-        <h1>{chain >= 6 ? "这一局接得很漂亮" : "这一局先停在这里"}</h1>
-        <p>
-          {profile.name}，你接上了 {chain} 句
-          {char ? `「${char}」` : ""}。{peaches === 0 ? "桃子用完了，休息一下再来。" : "芽芽给你鼓掌。"}
-        </p>
-        <div className="row">
-          {canContinue ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setGoal(Math.min(8, chain + 2));
-                setPhase("play");
-                deal(char, used);
-              }}
-            >
-              再接两句
-            </button>
-          ) : null}
-          <button type="button" className="btn btn-primary" onClick={() => start(char)}>
-            再来一局
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setPhase("pick")}>
-            换一个字
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onHome}>
-            回诗园
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  const answered = Boolean(picked);
-  const correctCard = question.cards.find((card) => card.hit);
-  const chosen = question.cards.find((card) => card.key === picked);
-  const focusPoem = poemById((chosen?.hit ? chosen.poemId : correctCard?.poemId) ?? "");
-  const message = answered ? note : hint;
+  const visible = hits.slice(0, shown);
 
   return (
     <section>
       <div className="row spread">
-        <button type="button" className="btn btn-ghost" onClick={() => { settle(chain, peaches); onHome(); }}>
+        <h1>飞花令</h1>
+        <button type="button" className="btn btn-ghost" onClick={onHome}>
           回诗园
         </button>
-        <p className="chain">已接 {chain}/6</p>
-        <p className="peaches" aria-label={`还剩 ${peaches} 颗桃子`}>
-          {Array.from({ length: 3 }, (_, index) => (
-            <span key={index} className={index < peaches ? "peach" : "peach off"}>桃</span>
-          ))}
-        </p>
       </div>
-      <div className="char-big" aria-hidden="true">{question.char}</div>
-      <div className="paper">
-        <p className="kicker">芽芽接了一句</p>
-        <p className="poem-line big">
-          <Highlight text={question.sample.line} mark={question.char} />
-        </p>
-        <p className="by">《{question.sample.title}》 · {question.sample.author}</p>
-        <p className="prompt">找出也有「{question.char}」的诗句</p>
+      <p className="lead">点一个字，或自己写一个字。带这个字的诗会列在下面。</p>
+      <label className="field">
+        写一个字
+        <input
+          className="char-search"
+          value={draft}
+          placeholder="比如月"
+          inputMode="text"
+          autoComplete="off"
+          aria-label="写一个字"
+          onChange={(event) => {
+            const han = firstHan(event.target.value);
+            if (han) choose(han);
+            else setDraft(event.target.value.slice(0, 8));
+          }}
+        />
+      </label>
+      <div className="char-scroll" role="group" aria-label="常用字">
+        {menu.map((item) => (
+          <button
+            key={item.char}
+            type="button"
+            className={item.char === char ? "char-key on" : "char-key"}
+            aria-pressed={item.char === char}
+            onClick={() => choose(item.char)}
+          >
+            <strong>{item.char}</strong>
+            <span>{item.count} 首</span>
+          </button>
+        ))}
       </div>
-      <div className="choices">
-        {question.cards.map((card, index) => {
-          const show = answered || disabled.includes(card.key);
-          const good = answered && card.hit;
-          const bad = (picked === card.key && !card.hit) || (disabled.includes(card.key) && !card.hit);
-          return (
-            <button
-              key={card.key}
-              type="button"
-              className={`choice${good ? " good" : ""}${bad ? " bad" : ""}`}
-              disabled={answered || disabled.includes(card.key)}
-              onClick={() => choose(card)}
-            >
-              <span className="num">{index + 1}</span>
-              <span>{show && answered ? <Highlight text={card.line} mark={question.char} /> : card.line}</span>
+      {char ? (
+        <>
+          <p className="quiet">
+            {hits.length ? `带「${char}」的诗，找到 ${hits.length} 首` : `启蒙精选里没有带「${char}」的诗，换一个字试试。`}
+          </p>
+          <div className="hit-list">
+            {visible.map((hit) => {
+              const open = openId === hit.poem.id;
+              const extra = hit.lines.length - 2;
+              return (
+                <article key={hit.poem.id} className="hit-card">
+                  <button
+                    type="button"
+                    className="hit-open"
+                    aria-expanded={open}
+                    onClick={() => setOpenId(open ? null : hit.poem.id)}
+                  >
+                    <strong>《{hit.poem.title}》</strong>
+                    <span className="by">{authorLine(hit.poem)}</span>
+                    {hit.lines.slice(0, 2).map((line, index) => (
+                      <span key={`${hit.poem.id}-${index}`} className="poem-line">
+                        <Highlight text={line} mark={char} />
+                      </span>
+                    ))}
+                    {extra > 0 ? <span className="quiet">还有 {extra} 句</span> : null}
+                  </button>
+                  {open ? <PoemSlip poem={hit.poem} focus={hit.lines[0]} /> : null}
+                </article>
+              );
+            })}
+          </div>
+          {shown < hits.length ? (
+            <button type="button" className="btn btn-primary" onClick={() => setShown((count) => count + PAGE)}>
+              再看一些
             </button>
-          );
-        })}
-      </div>
-      {message ? <p className={answered ? (chosen?.hit ? "feedback ok" : "feedback no") : "hint"} role="status">{message}</p> : null}
-      {answered ? (
-        <button type="button" className="btn btn-primary" onClick={continuePlay}>
-          {chain >= goal || peaches <= 0 ? "看看这一局" : "下一句"}
-        </button>
+          ) : null}
+        </>
       ) : null}
-      {answered && focusPoem ? <PoemSlip poem={focusPoem} focus={chosen?.hit ? chosen.line : correctCard?.line} /> : null}
     </section>
   );
 }

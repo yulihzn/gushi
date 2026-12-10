@@ -1,12 +1,26 @@
 export type Pace = "sprout" | "grow";
 export type AvatarId = "ya" | "he" | "yu" | "tu" | "deng" | "tao";
-export type GameId = "feihua" | "blank" | "quiz" | "recite";
+export type GameId = "feihua" | "blank" | "quiz" | "recite" | "match" | "order";
+export type TaskMode = "blank" | "quiz" | "match" | "order";
+export type DayTask = { done: number; right: number };
 
 export type RecitedItem = {
   id: string;
   title: string;
   author: string;
   at: number;
+  collection?: string;
+};
+
+export type PaperGrade = "A+" | "A" | "A-" | "B+" | "B" | "B-" | "C+" | "C" | "C-" | "D+" | "D" | "D-";
+
+export type PaperRecord = {
+  at: number;
+  seconds: number;
+  right: number;
+  wrong: number;
+  total: number;
+  grade: PaperGrade;
 };
 
 export type Poem = {
@@ -39,6 +53,9 @@ export type Profile = {
   feihuaChars: string[];
   blankCorrect: number;
   quizCorrect: number;
+  matchCorrect: number;
+  orderCorrect: number;
+  dayTasks: Record<TaskMode, DayTask>;
   perfectFeihua: boolean;
   authorCorrect: Record<string, number>;
   collectionCorrect: Record<string, number>;
@@ -46,6 +63,7 @@ export type Profile = {
   achievements: string[];
   intros: Record<GameId, boolean>;
   recited: RecitedItem[];
+  papers: PaperRecord[];
   pyEdits: Record<string, string>;
 };
 

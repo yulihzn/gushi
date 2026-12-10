@@ -1,17 +1,25 @@
-export function cheer(name: string, salt: number, streak: number, levelUp: string | null): string {
+export function hitLine(name: string, streak: number): string {
+  if (streak >= 12) return `${name}，连对 ${streak} 题，太稳了。`;
   const lines = [
-    `${name}，你找得真准！芽芽给你盖一枚小红章。`,
-    `哇，${name}把这句记住了，诗芽又长高了一点点。`,
-    `${name}，这句诗被你轻轻接住啦。`,
-    `好眼力，${name}！芽芽在旁边给你鼓掌。`,
-    `${name}，你的小脑袋亮晶晶的。`,
-    `对啦。${name}读诗的样子，真像个小诗人。`,
+    `${name}，答对了。`,
+    `${name}，答对了。`,
+    `${name}，连对 2 题。`,
+    `${name}，连对 3 题，顺起来了。`,
+    `${name}，连对 4 题。`,
+    `${name}，连对 5 题，很稳。`,
+    `${name}，连对 6 题。`,
+    `${name}，连对 7 题，停不下来。`,
+    `${name}，连对 8 题。`,
+    `${name}，连对 9 题。`,
+    `${name}，连对 10 题。`,
+    `${name}，连对 11 题，还在继续。`,
   ];
-  let text = lines[Math.abs(salt) % lines.length];
-  if (streak === 3) text = `${name}连对 3 题了，芽芽的眼睛都亮了！`;
-  if (streak === 5) text = `连对 5 题！${name}，今天的状态真好。`;
-  if (streak === 7) text = `七步成诗！${name}，这可是了不起的连对。`;
-  if (streak >= 10 && streak % 5 === 0) text = `${streak} 连对！${name}，诗芽园为你开花。`;
+  return lines[streak] ?? `${name}，答对了。`;
+}
+
+export function cheer(name: string, salt: number, streak: number, levelUp: string | null): string {
+  const first = [`${name}，答对了。`, `${name}，这句记得很准。`, `${name}，看诗句看得仔细。`];
+  let text = streak > 1 ? hitLine(name, streak) : first[Math.abs(salt) % first.length];
   if (levelUp) text += ` 你升级成「${levelUp}」啦！`;
   return text;
 }
@@ -21,24 +29,36 @@ export function comfort(name: string, salt: number, lostStreak: number): string 
     return `${name}，刚才连对了 ${lostStreak} 题呢，特别棒。这题我们重新看一看。`;
   }
   const lines = [
-    `没关系，${name}。我们一起把正确的句子看清楚。`,
-    `还没找对。${name}已经在认真读诗了，这就很棒。`,
-    `差一点点。芽芽把答案点亮，我们再记一次。`,
-    `猜错也是在学诗。${name}，下一句我们慢慢来。`,
-    `${name}，看一看亮出来的这句，读出声会更容易记住。`,
+    `${name}，这题还没对。看一看亮出来的答案。`,
+    `不对。${name}，先把正确的一句读一遍。`,
+    `${name}，答案在上面。下一题再试。`,
   ];
   return lines[Math.abs(salt) % lines.length];
 }
 
 export function reciteCheer(name: string, title: string, levelUp: string | null): string {
   const lines = [
-    `${name}，把《${title}》背下来啦。芽芽给你鼓了个掌。`,
-    `好听！${name}已经能背《${title}》了。`,
-    `${name}，这首诗住进你的小脑袋里啦。`,
+    `${name}，把《${title}》背下来了。`,
+    `${name}，这首《${title}》记在你的本子上了。`,
+    `《${title}》背会了。${name}，可以再背一首。`,
   ];
   let text = lines[title.length % lines.length];
   if (levelUp) text += ` 你升级成「${levelUp}」啦！`;
   return text;
+}
+
+export function setCheer(name: string, grade: string, right: number, wrong: number): string {
+  if (grade.startsWith("A")) return `${name}，这一把是 ${grade}。${right} 题都做得稳。`;
+  if (grade.startsWith("B")) return `${name}，这一把是 ${grade}。大部分题都对了。`;
+  if (grade.startsWith("C")) return `${name}，这一把是 ${grade}。做完了，错的 ${wrong} 题可以再看一遍。`;
+  return `${name}，这一把是 ${grade}。先做完这一把，错的 ${wrong} 题回头再练就好。`;
+}
+
+export function paperCheer(name: string, grade: string, right: number, wrong: number): string {
+  if (grade.startsWith("A")) return `${name}，这次挑战是 ${grade}。${right} 题都做得稳。`;
+  if (grade.startsWith("B")) return `${name}，这次挑战是 ${grade}。大部分题都对了。`;
+  if (grade.startsWith("C")) return `${name}，这次挑战是 ${grade}。整场做完了，错的 ${wrong} 题可以再看一遍。`;
+  return `${name}，这次挑战是 ${grade}。先做完一场，错的 ${wrong} 题回头再练就好。`;
 }
 
 export function greeting(name: string, date = new Date()): string {

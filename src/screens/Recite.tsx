@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { countLabel, loadCatalog, loadManifest, loadShardPoem, sliceCatalog, type CatalogRow, type CollectionInfo, type CorpusPoem } from "../logic/corpus";
+import { loadCatalog, loadManifest, loadShardPoem, sliceCatalog, type CatalogRow, type CollectionInfo, type CorpusPoem } from "../logic/corpus";
 import { reciteCheer } from "../logic/encourage";
 import { lineCells } from "../logic/pinyin";
 import { POEMS, poemById } from "../logic/poems";
-import { markIntro, markRecited, setPyEdit } from "../logic/profile";
+import { markIntro, markRecited, setPyEdit, unmarkRecited } from "../logic/profile";
 import { playTone } from "../logic/sound";
 import type { AnswerResult, Profile } from "../types";
 import { PyTable } from "../ui/PyTable";
@@ -27,10 +27,11 @@ const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: "cover", label: "盖住背", hint: "句子盖住了。背出来再点开看。" },
 ];
 
-export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Patch; onHome: () => void }) {
+export function Recite({ profile, patch, onHome, startId = null }: { profile: Profile; patch: Patch; onHome: () => void; startId?: string | null }) {
   const [collections, setCollections] = useState<CollectionInfo[] | null>(null);
   const [shelfNote, setShelfNote] = useState("");
-  const [view, setView] = useState<"shelf" | "list" | "poem">("shelf");
+  const opened = startId && profile.intros.recite ? poemById(startId) : undefined;
+  const [view, setView] = useState<"shelf" | "list" | "poem">(opened ? "poem" : "shelf");
   const [collection, setCollection] = useState<CollectionInfo>(STARTER);
   const [catalog, setCatalog] = useState<CatalogRow[] | null>(null);
   const [shardSize, setShardSize] = useState(0);
@@ -39,7 +40,7 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState("");
   const [page, setPage] = useState(0);
-  const [poem, setPoem] = useState<CorpusPoem | null>(null);
+  const [poem, setPoem] = useState<CorpusPoem | null>(opened ? { id: opened.id, title: opened.title, author: opened.author, lines: opened.lines } : null);
   const [poemLoading, setPoemLoading] = useState(false);
   const [poemError, setPoemError] = useState("");
   const [mode, setMode] = useState<Mode>("read");
@@ -48,6 +49,21 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<{ line: number; index: number; ch: string } | null>(null);
   const token = useRef(0);
+
+  useEffect(() => {
+    if (!startId || !profile.intros.recite) return;
+    const found = poemById(startId);
+    if (!found) return;
+    setCollection(STARTER);
+    setCatalog(STARTER_CATALOG);
+    setShardSize(0);
+    setListLoading(false);
+    setView("poem");
+    setPoem({ id: found.id, title: found.title, author: found.author, lines: found.lines });
+    setPoemError("");
+    setNote("");
+    setMode("read");
+  }, [startId, profile.intros.recite]);
 
   useEffect(() => {
     let live = true;
@@ -78,6 +94,9 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
     setOpenLines([]);
     setAsk(null);
   }, [poem?.id, mode]);
+
+  const recitedIds = useMemo(() => new Set(profile.recited.map((item) => item.id)), [profile.recited]);
+  const starterIds = useMemo(() => new Set(POEMS.map((item) => item.id)), []);
 
   const pageData = useMemo(() => {
     if (!catalog) return { total: 0, rows: [] as { row: CatalogRow; index: number }[] };
@@ -145,13 +164,21 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
 
   function memorized() {
     if (!poem) return;
-    const result = patch((current) => markRecited(current, { id: poem.id, title: poem.title, author: poem.author || "无名氏" }));
+    const result = patch((current) => markRecited(current, { id: poem.id, title: poem.title, author: poem.author || "无名氏", collection: collection.id }));
     if (!result) return;
     const saved = result.profile.recited.some((item) => item.id === poem.id);
     if (saved) {
       setNote(reciteCheer(result.profile.name, poem.title, result.levelUp));
       playTone("ok");
     }
+  }
+
+  function forget() {
+    if (!poem) return;
+    const title = poem.title;
+    const result = patch((current) => unmarkRecited(current, poem.id));
+    if (!result) return;
+    setNote(`${result.profile.name}，把《${title}》从背会里拿下来了。`);
   }
 
   if (!profile.intros.recite) {
@@ -161,7 +188,7 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
         <h1>盖住，再想一想</h1>
         <p>每首诗都有拼音。拿不准的字空着，点一下从拼音表里选。觉得哪个音不对，也可以点开改掉。</p>
         <p>想背的时候，选「盖住背」。点一句，句子才露面。背不出来也没关系。</p>
-        <p>点「我背会了」，这首诗会记在你的园子里。</p>
+        <p>点「我背会了」，这首诗会记在你的园子里。背会了也可以取消。</p>
         <button type="button" className="btn btn-primary" onClick={() => patch((current) => markIntro(current, "recite"))}>
           我知道啦
         </button>
@@ -239,9 +266,11 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
             ) : null}
             <p className="quiet note-soft">空着的是多音字、通假字，或者还没把握的读音。点任何一个音，都能从拼音表里改。改过的音会记在你的名字下。</p>
             <div className="row">
-              <button type="button" className="btn btn-primary" disabled={already} onClick={memorized}>
-                {already ? "这首已经背会啦" : "我背会了"}
-              </button>
+              {already ? (
+                <button type="button" className="btn" onClick={forget}>取消背会</button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={memorized}>我背会了</button>
+              )}
               <button type="button" className="btn" onClick={() => setOpenLines([])}>再盖上</button>
               <button type="button" className="btn btn-ghost" onClick={() => setView("list")}>换一首</button>
             </div>
@@ -252,8 +281,16 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
     );
   }
 
+  function recitedOnShelf(id: string): number {
+    return profile.recited.filter((item) => {
+      if (item.collection) return item.collection === id;
+      return id === "starter" && starterIds.has(item.id);
+    }).length;
+  }
+
   if (view === "list") {
     const pages = Math.max(1, Math.ceil(pageData.total / PAGE));
+    const recitedHere = catalog ? catalog.filter((row) => recitedIds.has(row[0])).length : 0;
     return (
       <section className="recite">
         <div className="row spread">
@@ -279,13 +316,14 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
           </p>
         ) : null}
         {catalog && !listLoading ? (
-          <p className="quiet">{applied ? `找到 ${pageData.total} 首` : `共 ${countLabel(pageData.total)}`}</p>
+          <p className="quiet">共{catalog.length}首/已背诵{recitedHere}首{applied ? `，找到 ${pageData.total} 首` : ""}</p>
         ) : null}
         <div className="poem-list">
           {pageData.rows.map(({ row, index }) => (
             <button key={row[0]} type="button" className="poem-item" onClick={() => openPoem(row, index)}>
               <span>《{row[1]}》</span>
               <small>{row[2] || "无名氏"}</small>
+              {recitedIds.has(row[0]) ? <i className="recited-mark" aria-label="已背诵">诵</i> : null}
             </button>
           ))}
         </div>
@@ -317,7 +355,7 @@ export function Recite({ profile, patch, onHome }: { profile: Profile; patch: Pa
       <div className="shelf-grid">
         {shelf.map((item) => (
           <button key={item.id} type="button" className="shelf-card" onClick={() => openCollection(item)}>
-            <span className="kicker">{countLabel(item.count)}</span>
+            <span className="kicker">{item.count}首/已背诵{recitedOnShelf(item.id)}首</span>
             <strong>{item.name}</strong>
             <p>{item.blurb}</p>
           </button>

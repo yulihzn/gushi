@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { ACHIEVEMENTS, learnedCount } from "../logic/achievements";
-import { levelState } from "../logic/profile";
+import { levelState, unmarkRecited } from "../logic/profile";
 import { poemById } from "../logic/poems";
-import type { Profile } from "../types";
+import type { AnswerResult, Profile } from "../types";
 import { Seal } from "../ui/bits";
 
-export function Garden({ profile, onHome }: { profile: Profile; onHome: () => void }) {
+export function Garden({ profile, patch, onHome }: { profile: Profile; patch: (updater: (profile: Profile) => AnswerResult) => AnswerResult | null; onHome: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const level = levelState(profile.xp);
   const learned = Object.entries(profile.learned)
@@ -35,7 +35,7 @@ export function Garden({ profile, onHome }: { profile: Profile; onHome: () => vo
         <article><strong>{profile.dayStreak}</strong><span>连续来园</span></article>
         <article><strong>{learnedCount(profile)}</strong><span>认识的诗</span></article>
         <article><strong>{profile.recited.length}</strong><span>背会</span></article>
-        <article><strong>{profile.feihuaBestChain}</strong><span>飞花最长</span></article>
+        <article><strong>{profile.feihuaChars.length}</strong><span>找过的字</span></article>
         <article><strong>{profile.dailyCount}/5</strong><span>今天</span></article>
       </div>
       <h2>印章墙</h2>
@@ -54,6 +54,7 @@ export function Garden({ profile, onHome }: { profile: Profile; onHome: () => vo
         {[...profile.recited].sort((a, b) => b.at - a.at).slice(0, 30).map((item) => (
           <div key={item.id} className="poem-item">
             <span>《{item.title}》</span>
+            <button type="button" className="btn btn-ghost" onClick={() => patch((current) => unmarkRecited(current, item.id))}>取消背会</button>
             <small>{item.author}</small>
           </div>
         ))}

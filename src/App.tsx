@@ -1,18 +1,23 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Blank } from "./screens/Blank";
 import { Feihua } from "./screens/Feihua";
 import { Garden } from "./screens/Garden";
 import { Home } from "./screens/Home";
+import { Match } from "./screens/Match";
+import { Order } from "./screens/Order";
 import { Profiles } from "./screens/Profiles";
 import { Quiz } from "./screens/Quiz";
 import { Recite } from "./screens/Recite";
+import { Paper } from "./screens/Paper";
 import { Welcome } from "./screens/Welcome";
 import type { AnswerResult, GameId, Profile, SaveFile } from "./types";
 import { loadSave, refreshDay, writeSave } from "./logic/profile";
 import { playTone, setSoundEnabled, soundEnabled } from "./logic/sound";
-import { AvatarFace, Landscape, Mascot } from "./ui/art";
+import { AvatarFace, Landscape } from "./ui/art";
+import { SealMark } from "./ui/bits";
+import { Cheer } from "./ui/cheer";
 
-type Screen = "welcome" | "home" | "feihua" | "blank" | "quiz" | "recite" | "garden" | "profiles";
+type Screen = "welcome" | "home" | "feihua" | "blank" | "quiz" | "match" | "order" | "paper" | "recite" | "garden" | "profiles";
 
 export function App() {
   const [save, setSave] = useState<SaveFile>(() => {
@@ -27,6 +32,7 @@ export function App() {
   const ref = useRef<Profile | null>(active);
   ref.current = active;
   const [screen, setScreen] = useState<Screen>(active ? "home" : "welcome");
+  const [reciteId, setReciteId] = useState<string | null>(null);
   const [queue, setQueue] = useState<AnswerResult["unlocked"]>([]);
   const [sound, setSound] = useState(soundEnabled);
 
@@ -79,11 +85,14 @@ export function App() {
 
   const seal = queue[0];
 
+  useEffect(() => {
+    if (!seal) return;
+    const timer = window.setTimeout(() => setQueue((items) => items.slice(1)), 3000);
+    return () => window.clearTimeout(timer);
+  }, [seal]);
+
   return (
     <div className="sky">
-      <div className="petals" aria-hidden="true">
-        <i /><i /><i /><i /><i />
-      </div>
       <header className="topbar">
         <button type="button" className="brand" onClick={() => active && setScreen("home")}>
           <span className="brand-mark">芽</span>
@@ -120,7 +129,15 @@ export function App() {
           <Home
             profile={active}
             patch={patch}
-            onPlay={(game: GameId) => setScreen(game)}
+            onPlay={(game: GameId) => {
+              setReciteId(null);
+              setScreen(game);
+            }}
+            onRecite={(poemId) => {
+              setReciteId(poemId);
+              setScreen("recite");
+            }}
+            onPaper={() => setScreen("paper")}
             onGarden={() => setScreen("garden")}
             onProfiles={() => setScreen("profiles")}
           />
@@ -128,8 +145,11 @@ export function App() {
         {screen === "feihua" && active ? <Feihua profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
         {screen === "blank" && active ? <Blank profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
         {screen === "quiz" && active ? <Quiz profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
-        {screen === "recite" && active ? <Recite profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
-        {screen === "garden" && active ? <Garden profile={active} onHome={() => setScreen("home")} /> : null}
+        {screen === "match" && active ? <Match profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
+        {screen === "order" && active ? <Order profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
+        {screen === "paper" && active ? <Paper profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
+        {screen === "recite" && active ? <Recite profile={active} patch={patch} onHome={() => setScreen("home")} startId={reciteId} /> : null}
+        {screen === "garden" && active ? <Garden profile={active} patch={patch} onHome={() => setScreen("home")} /> : null}
         {screen === "profiles" ? (
           <Profiles
             profiles={save.profiles}
@@ -141,23 +161,16 @@ export function App() {
           />
         ) : null}
       </main>
-      <footer className="foot">
-        诗词来自开源诗库 chinese-poetry，已换成简体。游戏用启蒙精选，背诵可以打开整座诗库。每首诗都有拼音，拿不准的留空，标好的也能改。
-      </footer>
       <Landscape />
+      <Cheer />
       {seal ? (
-        <div className="modal-back">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="seal-title">
-            <Mascot mood="cheer" />
-            <div className="seal stamp-in"><span>{seal.stamp}</span></div>
-            <h2 id="seal-title">{active ? `${active.name}，新印章来啦` : "新印章来啦"}</h2>
-            <p className="seal-name">{seal.name}</p>
-            <p>{seal.desc}</p>
-            <button type="button" className="btn btn-primary" onClick={() => setQueue((items) => items.slice(1))}>
-              收下印章
-            </button>
-          </div>
-        </div>
+        <button type="button" className="seal-toast" onClick={() => setQueue((items) => items.slice(1))}>
+          <SealMark stamp={seal.stamp} />
+          <span className="seal-toast-copy">
+            <strong>{seal.name}</strong>
+            <small>{active ? `${active.name}，${seal.desc}` : seal.desc}</small>
+          </span>
+        </button>
       ) : null}
     </div>
   );
