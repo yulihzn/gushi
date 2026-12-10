@@ -1,4 +1,16 @@
-export type Pace = "sprout" | "grow";
+export type Pace = "base" | "mid" | "high";
+
+export const PACE_LABEL: Record<Pace, string> = {
+  base: "初",
+  mid: "中",
+  high: "高",
+};
+
+export const PACE_RANK: Record<Pace, number> = {
+  base: 0,
+  mid: 1,
+  high: 2,
+};
 export type AvatarId = "ya" | "he" | "yu" | "tu" | "deng" | "tao";
 export type GameId = "feihua" | "blank" | "quiz" | "recite" | "match" | "order";
 export type TaskMode = "blank" | "quiz" | "match" | "order";
@@ -28,7 +40,7 @@ export type Poem = {
   title: string;
   author: string;
   dynasty: string;
-  collection: "tang" | "qianjia" | "ci";
+  collection: "tang" | "qianjia" | "ci" | "shijing" | "chuci" | "caocao";
   kind: string;
   lines: string[];
   textbook: boolean;

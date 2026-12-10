@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS, freshAchievements, grantEarned, type Achievement } from "./achievements";
 import { dailyPoem } from "./poems";
-import type { AnswerResult, AvatarId, DayTask, GameId, PaperGrade, PaperRecord, Poem, Profile, SaveFile, TaskMode } from "../types";
+import type { AnswerResult, AvatarId, DayTask, GameId, Pace, PaperGrade, PaperRecord, Poem, Profile, SaveFile, TaskMode } from "../types";
 
 const KEY = "shiyayuan.v1";
 
@@ -14,6 +14,13 @@ export const LEVELS = [
   { xp: 640, name: "诗坛小状元" },
   { xp: 900, name: "诗芽园园长" },
 ];
+
+function readPace(value: unknown): Pace {
+  if (value === "base" || value === "mid" || value === "high") return value;
+  if (value === "senior") return "mid";
+  if (value === "college") return "high";
+  return "base";
+}
 
 export function todayKey(date = new Date()): string {
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
@@ -64,7 +71,7 @@ export function createProfile(name: string, avatar: AvatarId): Profile {
     lastPlayDate: "",
     dailyDate: today,
     dailyCount: 0,
-    pace: "sprout",
+    pace: "base",
     feihuaCorrect: 0,
     feihuaBestChain: 0,
     feihuaChars: [],
@@ -183,7 +190,7 @@ export function normalizeProfile(raw: Partial<Profile> | null | undefined): Prof
     lastPlayDate: typeof raw.lastPlayDate === "string" ? raw.lastPlayDate : "",
     dailyDate: typeof raw.dailyDate === "string" ? raw.dailyDate : todayKey(),
     dailyCount: num(raw.dailyCount),
-    pace: raw.pace === "grow" ? "grow" : "sprout",
+    pace: readPace(raw.pace),
     feihuaCorrect: num(raw.feihuaCorrect),
     feihuaBestChain: num(raw.feihuaBestChain),
     feihuaChars: Array.isArray(raw.feihuaChars) ? raw.feihuaChars.filter((item) => typeof item === "string") : [],
@@ -336,7 +343,7 @@ export function dailyTaskScore(profile: Profile, day = todayKey()): {
   modes: { id: TaskMode; done: number; right: number }[];
 } {
   const tasks = profile.dailyDate === day ? profile.dayTasks : emptyDayTasks();
-  const poemId = dailyPoem(day).id;
+  const poemId = dailyPoem(day, profile.pace).id;
   const recited = profile.recited.some((item) => item.id === poemId && item.at > 0 && todayKey(new Date(item.at)) === day);
   const modes = TASK_MODES.map((id) => ({ id, done: tasks[id].done, right: tasks[id].right }));
   return {

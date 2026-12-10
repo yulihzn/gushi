@@ -14,7 +14,9 @@ const ROUND = 5;
 
 function freshPack(pace: Profile["pace"]) {
   const made = makeOrderPack(pace, ROUND);
-  return made.length ? made : [makeOrder(pace)];
+  if (made.length) return made;
+  const one = makeOrder(pace);
+  return one ? [one] : [];
 }
 
 export function Order({ profile, patch, onHome }: { profile: Profile; patch: Patch; onHome: () => void }) {
@@ -47,7 +49,7 @@ export function Order({ profile, patch, onHome }: { profile: Profile; patch: Pat
     setPackHits(0);
     setPackDone(false);
     reset();
-    load(rounds[0]);
+    if (rounds[0]) load(rounds[0]);
   }
 
   function restart() {

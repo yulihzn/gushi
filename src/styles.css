@@ -108,6 +108,8 @@ h1, h2, h3, p { margin: 0; }
   color: white;
 }
 .who svg, .avatar svg { width: 36px; height: 36px; }
+.who-copy { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.who-copy small { color: var(--ink-soft); font-size: 0.75rem; }
 .star-pill {
   background: var(--gamboge);
   border: 3px solid var(--ink);
@@ -165,6 +167,9 @@ h2 { font-family: var(--font-poem); font-size: 1.8rem; }
 }
 .mascot { width: 96px; height: auto; }
 .field, .field-label { display: block; margin-top: 14px; font-weight: 700; }
+.name-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.name-row .field { margin-bottom: 0; }
+.name-row .btn { margin-top: 14px; }
 .name-input {
   display: block;
   width: min(100%, 320px);
@@ -248,8 +253,8 @@ h2 { font-family: var(--font-poem); font-size: 1.8rem; }
 .jar { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
 .star { color: #d5ddd8; font-size: 1.3rem; }
 .star.on { color: var(--gamboge); }
-.pace { display: flex; gap: 8px; margin: 16px 0; }
-.pace button { border: 3px solid var(--ink); border-radius: 999px; padding: 8px 14px; background: white; box-shadow: 3px 3px 0 var(--azurite); }
+.pace { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.pace button { flex: 1 1 0; border: 3px solid var(--ink); border-radius: 999px; padding: 8px 14px; background: white; box-shadow: 3px 3px 0 var(--azurite); }
 .gates { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
 .gate {
   border-radius: 14px;
@@ -671,6 +676,7 @@ h2 { font-family: var(--font-poem); font-size: 1.8rem; }
 .poem-item em { display: block; font-style: normal; font-family: var(--font-poem); margin-top: 4px; }
 .profile-list { display: grid; gap: 12px; margin-bottom: 14px; }
 .profile-card { display: grid; grid-template-columns: 56px 1fr auto auto; gap: 10px; align-items: center; }
+.profile-card .pace { grid-column: 1 / -1; margin: 0; }
 .profile-card.on { outline: 4px solid var(--gamboge); }
 .profile-card svg { width: 52px; height: 52px; }
 

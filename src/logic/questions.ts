@@ -1,4 +1,5 @@
-import { hanCount, POEMS } from "./poems";
+import { hanCount, poemInPace, poemLevel, POEMS } from "./poems";
+import { PACE_RANK } from "../types";
 import type { Pace, Poem } from "../types";
 
 export type LineRef = {
@@ -8,6 +9,7 @@ export type LineRef = {
   title: string;
   author: string;
   textbook: boolean;
+  level: Pace;
 };
 
 export type Choice = { id: string; text: string; ok: boolean };
@@ -80,7 +82,8 @@ function pick<T>(items: T[], rng: () => number): T {
 
 export function isPlayable(poem: Poem): boolean {
   if (poem.lines.length < 2) return false;
-  if (poem.collection !== "ci" && poem.lines.length > 8) return false;
+  const cap = poem.collection === "ci" ? 14 : poem.collection === "shijing" || poem.collection === "chuci" || poem.collection === "caocao" ? 32 : 16;
+  if (poem.lines.length > cap) return false;
   return poem.lines.some((line) => {
     const count = hanCount(line);
     return count >= 4 && count <= 24;
@@ -88,10 +91,7 @@ export function isPlayable(poem: Poem): boolean {
 }
 
 export function poemPool(pace: Pace): Poem[] {
-  const all = POEMS.filter(isPlayable);
-  if (pace === "grow") return all;
-  const easy = all.filter((poem) => poem.textbook || (poem.collection !== "ci" && poem.lines.length <= 4));
-  return easy.length >= 12 ? easy : all;
+  return POEMS.filter((poem) => poemInPace(poem, pace) && isPlayable(poem));
 }
 
 const LINES: LineRef[] = POEMS.filter(isPlayable).flatMap((poem) =>
@@ -104,15 +104,20 @@ const LINES: LineRef[] = POEMS.filter(isPlayable).flatMap((poem) =>
       title: poem.title,
       author: poem.author,
       textbook: poem.textbook,
+      level: poemLevel(poem),
     })),
 );
 
+function linesOf(pace: Pace): LineRef[] {
+  return LINES.filter((line) => PACE_RANK[line.level] <= PACE_RANK[pace]);
+}
+
 const FEIHUA_CHARS = ["花", "月", "春", "风", "山", "水", "云", "雨", "雪", "夜", "日", "江", "柳", "鸟", "秋", "明", "天", "红", "白", "人"];
 
-export function poemsWithChar(char: string): FeihuaHit[] {
+export function poemsWithChar(char: string, pace: Pace = "base"): FeihuaHit[] {
   if ([...char].length !== 1) return [];
   const hits: FeihuaHit[] = [];
-  for (const poem of POEMS) {
+  for (const poem of poemPool(pace)) {
     const lines = poem.lines.filter((line) => line.includes(char));
     if (lines.length) hits.push({ poem, lines });
   }
@@ -120,19 +125,20 @@ export function poemsWithChar(char: string): FeihuaHit[] {
   return hits;
 }
 
-export function feihuaMenu(): { char: string; count: number }[] {
+export function feihuaMenu(pace: Pace = "base"): { char: string; count: number }[] {
   return FEIHUA_CHARS.map((char) => ({
     char,
-    count: poemsWithChar(char).length,
+    count: poemsWithChar(char, pace).length,
   })).filter((item) => item.count > 0);
 }
 
-function distractors(answer: string, rng: () => number, forbid: Set<string>): string[] {
+function distractors(answer: string, pace: Pace, rng: () => number, forbid: Set<string>): string[] {
+  const source = linesOf(pace);
   const bag = shuffle(
-    LINES.filter((line) => !forbid.has(line.line) && Math.abs(hanCount(line.line) - hanCount(answer)) <= 3),
+    source.filter((line) => !forbid.has(line.line) && Math.abs(hanCount(line.line) - hanCount(answer)) <= 3),
     rng,
   );
-  const loose = bag.length >= 3 ? bag : shuffle(LINES.filter((line) => !forbid.has(line.line)), rng);
+  const loose = bag.length >= 3 ? bag : shuffle(source.filter((line) => !forbid.has(line.line)), rng);
   const texts: string[] = [];
   for (const line of loose) {
     if (texts.length >= 8) break;
@@ -161,12 +167,11 @@ function verseChoices(answer: string, wrongs: string[], prefix: string, rng: () 
 export function makeLineBlank(pace: Pace, rngIn?: () => number): LineBlankQ | null {
   const rng = rngOf(rngIn);
   const pool = poemPool(pace);
-  const books = pool.filter((poem) => poem.textbook);
-  const poem = pick(books.length && rng() < 0.72 ? books : pool, rng);
+  const poem = pick(pool, rng);
   const usable = poem.lines.filter((line) => hanCount(line) >= 4);
   if (usable.length < 2) return null;
   const hidden = pick(usable, rng);
-  const options = verseChoices(hidden, distractors(hidden, rng, new Set(poem.lines)), "b", rng);
+  const options = verseChoices(hidden, distractors(hidden, pace, rng, new Set(poem.lines)), "b", rng);
   if (!options) return null;
   return {
     kind: "line",
@@ -200,7 +205,7 @@ export function makeCharBlank(pace: Pace, rngIn?: () => number): CharBlankQ | nu
   const at = splitAtHan(line, Math.floor(rng() * chars.length));
   if (!at) return null;
   const bag = shuffle(
-    LINES.flatMap((item) => [...(item.line.match(/\p{Script=Han}/gu) ?? [])]).filter((ch) => ch !== at.ch && !line.includes(ch)),
+    linesOf(pace).flatMap((item) => [...(item.line.match(/\p{Script=Han}/gu) ?? [])]).filter((ch) => ch !== at.ch && !line.includes(ch)),
     rng,
   );
   const optionsText = [at.ch];
@@ -252,7 +257,7 @@ export function makeWordBlank(pace: Pace, rngIn?: () => number): WordBlankQ | nu
   const spots = poem.lines.flatMap((line) => hanWords(line, 2));
   const spot = pick(spots, rng);
   const bag = shuffle(
-    LINES.flatMap((item) => hanWords(item.line, 2).map((itemWord) => itemWord.word)).filter((word) => word !== spot.word && !poem.lines.some((line) => line.includes(word))),
+    linesOf(pace).flatMap((item) => hanWords(item.line, 2).map((itemWord) => itemWord.word)).filter((word) => word !== spot.word && !poem.lines.some((line) => line.includes(word))),
     rng,
   );
   const optionsText = [spot.word];
@@ -277,17 +282,19 @@ export function makeWordBlank(pace: Pace, rngIn?: () => number): WordBlankQ | nu
 export function makeBlank(pace: Pace, rngIn?: () => number): BlankQ | null {
   const rng = rngOf(rngIn);
   const roll = rng();
-  if (roll < 0.5) return makeWordBlank(pace, rng) ?? makeLineBlank(pace, rng);
-  if (pace === "grow" && roll < 0.75) return makeCharBlank(pace, rng) ?? makeWordBlank(pace, rng);
+  if (roll < 0.45) return makeWordBlank(pace, rng) ?? makeLineBlank(pace, rng);
+  if (roll < (pace === "base" ? 0.7 : 0.85)) return makeCharBlank(pace, rng) ?? makeWordBlank(pace, rng);
   return makeLineBlank(pace, rng);
 }
 
 const titleCounts = new Map<string, number>();
 for (const poem of POEMS) titleCounts.set(poem.title, (titleCounts.get(poem.title) ?? 0) + 1);
 
-function authorChoices(poem: Poem, rng: () => number): Choice[] | null {
-  const sameDynasty = POEMS.filter((item) => item.author !== poem.author && item.dynasty === poem.dynasty).map((item) => item.author);
-  const others = POEMS.filter((item) => item.author !== poem.author).map((item) => item.author);
+function authorChoices(poem: Poem, pace: Pace, rng: () => number): Choice[] | null {
+  if (!poem.author || poem.author === "无名氏" || poem.author === "佚名") return null;
+  const peers = poemPool(pace).filter((item) => item.author !== poem.author && item.author !== "无名氏");
+  const sameDynasty = peers.filter((item) => item.dynasty === poem.dynasty).map((item) => item.author);
+  const others = peers.map((item) => item.author);
   const names = [...new Set(shuffle(sameDynasty, rng)), ...new Set(others)];
   const picked: string[] = [];
   for (const name of names) {
@@ -304,11 +311,10 @@ function authorChoices(poem: Poem, rng: () => number): Choice[] | null {
 export function makeQuiz(pace: Pace, rngIn?: () => number): QuizQ | null {
   const rng = rngOf(rngIn);
   const pool = poemPool(pace);
-  const books = pool.filter((poem) => poem.textbook);
-  const poem = pick(books.length && rng() < 0.7 ? books : pool, rng);
+  const poem = pick(pool, rng);
   const roll = rng();
-  if (roll < 0.34) {
-    const options = authorChoices(poem, rng);
+  if (roll < 0.34 && poem.author !== "无名氏") {
+    const options = authorChoices(poem, pace, rng);
     if (!options) return null;
     return {
       kind: "author",
@@ -322,7 +328,7 @@ export function makeQuiz(pace: Pace, rngIn?: () => number): QuizQ | null {
       poem.lines.filter((item) => hanCount(item) >= 4),
       rng,
     );
-    const titles = distractors(line, rng, new Set(poem.lines))
+    const titles = distractors(line, pace, rng, new Set(poem.lines))
       .map((text) => LINES.find((item) => item.line === text)?.title)
       .filter((title): title is string => Boolean(title && title !== poem.title));
     const unique = [...new Set(titles)].slice(0, 3);
@@ -340,7 +346,7 @@ export function makeQuiz(pace: Pace, rngIn?: () => number): QuizQ | null {
   }
   const line = poem.lines.find((item) => hanCount(item) >= 4);
   if (!line) return null;
-  const options = verseChoices(line, distractors(line, rng, new Set(poem.lines)), "l", rng);
+  const options = verseChoices(line, distractors(line, pace, rng, new Set(poem.lines)), "l", rng);
   if (!options) return null;
   return {
     kind: "line",
@@ -392,8 +398,8 @@ const PAIR_META: Record<PairKind, { left: string; right: string }> = {
 
 const IMAGE_CHARS = ["花", "月", "春", "风", "山", "水", "云", "雨", "雪", "夜", "日", "江", "柳"];
 
-function pairCount(pace: Pace): number {
-  return pace === "sprout" ? 3 : 4;
+function pairCount(): number {
+  return 4;
 }
 
 function shortLine(line: string): boolean {
@@ -417,7 +423,7 @@ function takeCards(items: { poem: Poem; left: string; right: string }[], count: 
 
 export function makePairs(kind: PairKind, pace: Pace, rngIn?: () => number): PairBoard | null {
   const rng = rngOf(rngIn);
-  const count = pairCount(pace);
+  const count = pairCount();
   const pool = poemPool(pace);
   let items: { poem: Poem; left: string; right: string }[] = [];
   if (kind === "line") {
@@ -483,7 +489,7 @@ export function makeQuizPack(pace: Pace, count = 10): QuizQ[] {
 }
 
 export function makeMatchPack(pace: Pace, kind: PairKind, count = 10): PairBoard[] {
-  return collect(count, () => makePairs(kind, pace) ?? makePairs(kind, "grow"));
+  return collect(count, () => makePairs(kind, pace) ?? makePairs("line", pace));
 }
 
 export function makeOrderPack(pace: Pace, count = 10): OrderRound[] {
@@ -505,20 +511,20 @@ export function makePaper(pace: Pace): PaperSet {
     quiz: makeQuizPack(pace),
     match: collect(5, () => {
       const kind = PAPER_KINDS[Math.floor(Math.random() * PAPER_KINDS.length)];
-      return makePairs(kind, pace) ?? makePairs("line", pace) ?? makePairs("line", "grow");
+      return makePairs(kind, pace) ?? makePairs("line", pace);
     }),
     order: makeOrderPack(pace, 5),
   };
 }
 
-export function makeOrder(pace: Pace, rngIn?: () => number): OrderRound {
+export function makeOrder(pace: Pace, rngIn?: () => number): OrderRound | null {
   const rng = rngOf(rngIn);
-  const limit = pace === "sprout" ? 4 : 6;
+  const limit = pace === "base" ? 6 : 8;
   const bag = poemPool(pace).filter((poem) => poem.lines.length >= 4 && poem.lines.length <= limit && poem.lines.every(shortLine));
-  const titled = bag.filter((poem) => hanCount(poem.title) <= 8);
+  const titled = bag.filter((poem) => hanCount(poem.title) <= 12);
   const pool = titled.length >= 8 ? titled : bag;
-  const fallback = poemPool("grow").filter((item) => item.lines.length >= 4);
-  const poem = pick(pool.length ? pool : fallback, rng);
+  if (!pool.length) return null;
+  const poem = pick(pool, rng);
   let lines = shuffle([...poem.lines], rng);
   for (let guard = 0; guard < 8 && lines.every((line, index) => line === poem.lines[index]); guard += 1) {
     lines = shuffle([...poem.lines], rng);
@@ -531,11 +537,14 @@ export function takeBlank(pace: Pace): BlankQ {
     const blank = makeBlank(pace);
     if (blank) return blank;
   }
-  return makeLineBlank("grow") ?? {
+  const line = makeLineBlank(pace);
+  if (line) return line;
+  const poem = poemPool(pace)[0] ?? POEMS[0];
+  return {
     kind: "line",
-    poem: POEMS[0],
-    lines: POEMS[0].lines.map((text, index) => ({ text, hidden: index === 1 })),
-    options: POEMS[0].lines.slice(0, 4).map((text, index) => ({ id: `f${index}`, text, ok: index === 1 })),
-    answer: POEMS[0].lines[1] ?? POEMS[0].lines[0],
+    poem,
+    lines: poem.lines.map((text, index) => ({ text, hidden: index === 1 })),
+    options: poem.lines.slice(0, 4).map((text, index) => ({ id: `f${index}`, text: optionText(text), ok: index === 1 })),
+    answer: poem.lines[1] ?? poem.lines[0],
   };
 }

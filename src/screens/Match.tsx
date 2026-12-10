@@ -20,7 +20,7 @@ const KINDS: { id: PairKind; label: string }[] = [
 const ROUND = 5;
 
 function deal(kind: PairKind, pace: Profile["pace"]): PairBoard | null {
-  return makePairs(kind, pace) ?? makePairs(kind, "grow");
+  return makePairs(kind, pace) ?? makePairs("line", pace);
 }
 
 function freshPack(kind: PairKind, pace: Profile["pace"]): PairBoard[] {

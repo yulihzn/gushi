@@ -90,7 +90,7 @@ export function Blank({ profile, patch, onHome }: { profile: Profile; patch: Pat
       <section className="paper narrow">
         <p className="kicker">诗词填空</p>
         <h1>把空着的地方补上</h1>
-        <p>有的题空出一句，有的题空出一个词。高年级有时只空一个字。选项里不带标点。</p>
+        <p>有的题空出一句，有的题空出一个词，有时只空一个字。选项里不带标点。</p>
         <p>答完可以把整首短诗再读一遍。读出声，会记得更牢。</p>
         <button type="button" className="btn btn-primary" onClick={() => patch((current) => markIntro(current, "blank"))}>
           我知道啦

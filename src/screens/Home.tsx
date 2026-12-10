@@ -1,7 +1,7 @@
 import { ACHIEVEMENTS, learnedCount, nextGoal } from "../logic/achievements";
 import { authorLine, dailyPoem } from "../logic/poems";
-import { dailyTaskScore, levelState, setPace, TASK_GOAL, todayKey } from "../logic/profile";
-import type { AnswerResult, GameId, Profile, TaskMode } from "../types";
+import { dailyTaskScore, levelState, TASK_GOAL, todayKey } from "../logic/profile";
+import type { GameId, Profile, TaskMode } from "../types";
 import { Seal } from "../ui/bits";
 
 const GATES: { id: GameId; kicker: string; title: string; text: string }[] = [
@@ -13,7 +13,6 @@ const GATES: { id: GameId; kicker: string; title: string; text: string }[] = [
 
 export function Home({
   profile,
-  patch,
   onPlay,
   onRecite,
   onPaper,
@@ -21,7 +20,6 @@ export function Home({
   onProfiles,
 }: {
   profile: Profile;
-  patch: (updater: (profile: Profile) => AnswerResult) => AnswerResult | null;
   onPlay: (game: GameId) => void;
   onRecite: (poemId: string) => void;
   onPaper: () => void;
@@ -30,7 +28,7 @@ export function Home({
 }) {
   const level = levelState(profile.xp);
   const owned = new Set(profile.achievements);
-  const poem = dailyPoem(todayKey());
+  const poem = dailyPoem(todayKey(), profile.pace);
   const shown = poem.lines.slice(0, 4);
   const task = dailyTaskScore(profile);
   const taskDone = (task.recited ? 1 : 0) + task.modes.filter((item) => item.done >= TASK_GOAL).length;
@@ -83,14 +81,6 @@ export function Home({
       <p className="quiet">
         答对 {profile.stars} · 认识 {learnedCount(profile)} 首 · 背会 {profile.recited.length} 首 · 印章 {owned.size}/{ACHIEVEMENTS.length}
       </p>
-      <div className="pace" role="group" aria-label="难度">
-        <button type="button" className={profile.pace === "sprout" ? "on" : ""} onClick={() => patch((p) => setPace(p, "sprout"))}>
-          低年级
-        </button>
-        <button type="button" className={profile.pace === "grow" ? "on" : ""} onClick={() => patch((p) => setPace(p, "grow"))}>
-          高年级
-        </button>
-      </div>
       <button type="button" className="recite-banner" onClick={() => onPlay("recite")}>
         <span className="kicker">背一背</span>
         <h2>背诵</h2>
@@ -126,7 +116,7 @@ export function Home({
         )}
         <div className="row">
           <button type="button" className="btn btn-ghost" onClick={onGarden}>我的诗园</button>
-          <button type="button" className="btn btn-ghost" onClick={onProfiles}>换同学</button>
+          <button type="button" className="btn btn-ghost" onClick={onProfiles}>换诗友</button>
         </div>
       </section>
     </section>

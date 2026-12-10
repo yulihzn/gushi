@@ -15,12 +15,12 @@ function firstHan(text: string): string {
 }
 
 export function Feihua({ profile, patch, onHome }: { profile: Profile; patch: Patch; onHome: () => void }) {
-  const menu = useMemo(() => feihuaMenu(), []);
+  const menu = useMemo(() => feihuaMenu(profile.pace), [profile.pace]);
   const [char, setChar] = useState("");
   const [draft, setDraft] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
-  const hits = useMemo(() => (char ? poemsWithChar(char) : []), [char]);
+  const hits = useMemo(() => (char ? poemsWithChar(char, profile.pace) : []), [char, profile.pace]);
 
   function choose(next: string) {
     if (!next) return;

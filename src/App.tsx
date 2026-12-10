@@ -10,8 +10,8 @@ import { Quiz } from "./screens/Quiz";
 import { Recite } from "./screens/Recite";
 import { Paper } from "./screens/Paper";
 import { Welcome } from "./screens/Welcome";
-import type { AnswerResult, GameId, Profile, SaveFile } from "./types";
-import { loadSave, refreshDay, writeSave } from "./logic/profile";
+import { PACE_LABEL, type AnswerResult, type GameId, type Pace, type Profile, type SaveFile } from "./types";
+import { loadSave, refreshDay, setPace, writeSave } from "./logic/profile";
 import { playTone, setSoundEnabled, soundEnabled } from "./logic/sound";
 import { AvatarFace, Landscape } from "./ui/art";
 import { SealMark } from "./ui/bits";
@@ -75,6 +75,12 @@ export function App() {
     setScreen("home");
   }
 
+  function changePace(id: string, pace: Pace) {
+    const profiles = save.profiles.map((profile) => (profile.id === id ? setPace(profile, pace).profile : profile));
+    const current = profiles.find((profile) => profile.id === save.activeId) ?? null;
+    persist({ activeId: save.activeId, profiles }, current);
+  }
+
   function removeProfile(id: string) {
     const profiles = save.profiles.filter((profile) => profile.id !== id);
     const activeId = save.activeId === id ? (profiles[0]?.id ?? null) : save.activeId;
@@ -101,7 +107,10 @@ export function App() {
         {active ? (
           <button type="button" className="who" onClick={() => setScreen("profiles")}>
             <AvatarFace id={active.avatar} />
-            <span>{active.name}</span>
+            <span className="who-copy">
+              <span>{active.name}</span>
+              <small>{PACE_LABEL[active.pace]}</small>
+            </span>
           </button>
         ) : <span />}
         <div className="row">
@@ -128,7 +137,6 @@ export function App() {
         {screen === "home" && active ? (
           <Home
             profile={active}
-            patch={patch}
             onPlay={(game: GameId) => {
               setReciteId(null);
               setScreen(game);
@@ -157,6 +165,7 @@ export function App() {
             onOpen={openProfile}
             onCreate={() => setScreen("welcome")}
             onDelete={removeProfile}
+            onPace={changePace}
             onBack={() => setScreen(active ? "home" : "welcome")}
           />
         ) : null}

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { Converter } from "opencc-js";
 
 const toCn = Converter({ from: "t", to: "cn" });
@@ -299,8 +299,9 @@ function pushPoem(draft) {
 
   const textbook = Boolean(familiarTitle(lines));
 
-  const shiLong = draft.collection !== "ci" && lines.length > 8;
-  if (shiLong) return;
+  const wider = draft.collection === "shijing" || draft.collection === "chuci" || draft.collection === "caocao";
+  const cap = draft.collection === "ci" ? 14 : wider ? 32 : 8;
+  if (lines.length > cap) return;
   const hanCount = hanzi(lines.join("")).length;
   if (draft.collection === "ci") {
     if (!CI_AUTHORS.has(author) || lines.length > 14 || hanCount < 12 || hanCount > 180) return;
@@ -381,10 +382,62 @@ function ingestCi(file) {
   }
 }
 
+function ingestShijing(file) {
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  for (const item of data) {
+    if (!Array.isArray(item.content)) continue;
+    pushPoem({
+      title: item.title,
+      author: "佚名",
+      dynasty: "先秦",
+      collection: "shijing",
+      kind: item.chapter || "诗经",
+      lines: item.content.flatMap((paragraph) => splitShiParagraph(String(paragraph))),
+    });
+  }
+}
+
+function ingestCaocao(file) {
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  for (const item of data) {
+    if (!Array.isArray(item.paragraphs)) continue;
+    pushPoem({
+      title: item.title,
+      author: "曹操",
+      dynasty: "汉",
+      collection: "caocao",
+      kind: "曹操",
+      lines: item.paragraphs.flatMap((paragraph) => splitShiParagraph(String(paragraph))),
+    });
+  }
+}
+
+function ingestChuci(file) {
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  for (const item of data) {
+    if (!Array.isArray(item.content)) continue;
+    pushPoem({
+      title: item.title,
+      author: item.author || "屈原",
+      dynasty: "先秦",
+      collection: "chuci",
+      kind: item.section || "楚辞",
+      lines: item.content.flatMap((paragraph) => splitShiParagraph(String(paragraph))),
+    });
+  }
+}
+
 ingestNested("raw/tang300.json", "tang", "唐");
 ingestFlatTang("raw/tang300-simp.json");
 ingestNested("raw/qianjiashi.json", "qianjia", "");
 ingestCi("raw/ci300.json");
+
+const cache = ".cache/chinese-poetry-master";
+if (existsSync(`${cache}/诗经/shijing.json`)) {
+  ingestShijing(`${cache}/诗经/shijing.json`);
+  ingestCaocao(`${cache}/曹操诗集/caocao.json`);
+  ingestChuci(`${cache}/楚辞/chuci.json`);
+}
 
 const PREFER_AUTHOR = {
   白日依山: "王之涣",

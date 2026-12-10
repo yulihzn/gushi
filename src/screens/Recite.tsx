@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { loadCatalog, loadManifest, loadShardPoem, sliceCatalog, type CatalogRow, type CollectionInfo, type CorpusPoem } from "../logic/corpus";
 import { reciteCheer } from "../logic/encourage";
 import { lineCells } from "../logic/pinyin";
-import { POEMS, poemById } from "../logic/poems";
+import { POEMS, poemById, poemInPace } from "../logic/poems";
+import { PACE_LABEL } from "../types";
 import { markIntro, markRecited, setPyEdit, unmarkRecited } from "../logic/profile";
 import { playTone } from "../logic/sound";
 import type { AnswerResult, Profile } from "../types";
@@ -12,15 +13,6 @@ type Patch = (updater: (profile: Profile) => AnswerResult) => AnswerResult | nul
 type Mode = "read" | "han" | "cover";
 
 const PAGE = 18;
-const STARTER: CollectionInfo = {
-  id: "starter",
-  name: "启蒙精选",
-  blurb: "适合先背的短诗，飞花令、填空和选择题也用这一层。",
-  count: POEMS.length,
-  shardSize: 0,
-};
-const STARTER_CATALOG: CatalogRow[] = POEMS.map((poem) => [poem.id, poem.title, poem.author]);
-
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: "read", label: "带拼音读", hint: "字和拼音都在，可以出声读。" },
   { id: "han", label: "只看字", hint: "先看字。点一句，拼音才出来。" },
@@ -32,7 +24,16 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
   const [shelfNote, setShelfNote] = useState("");
   const opened = startId && profile.intros.recite ? poemById(startId) : undefined;
   const [view, setView] = useState<"shelf" | "list" | "poem">(opened ? "poem" : "shelf");
-  const [collection, setCollection] = useState<CollectionInfo>(STARTER);
+  const pacePoems = useMemo(() => POEMS.filter((poem) => poemInPace(poem, profile.pace)), [profile.pace]);
+  const starterCatalog = useMemo<CatalogRow[]>(() => pacePoems.map((poem) => [poem.id, poem.title, poem.author]), [pacePoems]);
+  const starter = useMemo<CollectionInfo>(() => ({
+    id: "starter",
+    name: `题库 · ${PACE_LABEL[profile.pace]}`,
+    blurb: "填空、选择、连线、排序和飞花令都用这一档。整座诗库在下面。",
+    count: pacePoems.length,
+    shardSize: 0,
+  }), [pacePoems.length, profile.pace]);
+  const [collection, setCollection] = useState<CollectionInfo>(starter);
   const [catalog, setCatalog] = useState<CatalogRow[] | null>(null);
   const [shardSize, setShardSize] = useState(0);
   const [listLoading, setListLoading] = useState(false);
@@ -54,8 +55,8 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
     if (!startId || !profile.intros.recite) return;
     const found = poemById(startId);
     if (!found) return;
-    setCollection(STARTER);
-    setCatalog(STARTER_CATALOG);
+    setCollection(starter);
+    setCatalog(starterCatalog);
     setShardSize(0);
     setListLoading(false);
     setView("poem");
@@ -63,7 +64,7 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
     setPoemError("");
     setNote("");
     setMode("read");
-  }, [startId, profile.intros.recite]);
+  }, [startId, profile.intros.recite, starter, starterCatalog]);
 
   useEffect(() => {
     let live = true;
@@ -74,7 +75,7 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
       .catch(() => {
         if (!live) return;
         setCollections([]);
-        setShelfNote("大书架还在路上。先背启蒙精选也可以。");
+        setShelfNote("大书架还在路上。先背这一档题库也可以。");
       });
     return () => {
       live = false;
@@ -96,7 +97,7 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
   }, [poem?.id, mode]);
 
   const recitedIds = useMemo(() => new Set(profile.recited.map((item) => item.id)), [profile.recited]);
-  const starterIds = useMemo(() => new Set(POEMS.map((item) => item.id)), []);
+  const starterIds = useMemo(() => new Set(pacePoems.map((item) => item.id)), [pacePoems]);
 
   const pageData = useMemo(() => {
     if (!catalog) return { total: 0, rows: [] as { row: CatalogRow; index: number }[] };
@@ -113,7 +114,7 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
     setListError("");
     setPoem(null);
     if (next.id === "starter") {
-      setCatalog(STARTER_CATALOG);
+      setCatalog(starterCatalog);
       setShardSize(0);
       setListLoading(false);
       return;
@@ -339,7 +340,7 @@ export function Recite({ profile, patch, onHome, startId = null }: { profile: Pr
     );
   }
 
-  const shelf = [STARTER, ...(collections ?? [])];
+  const shelf = [starter, ...(collections ?? [])];
   return (
     <section className="recite">
       <div className="row spread">
